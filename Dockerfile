@@ -1,12 +1,13 @@
-FROM node
-
-ENV MONGODB_USERNAME=admin \
-    MONGODB_PASSWORD=qwerty
+FROM node:22
 
 WORKDIR /testapp
+
+COPY package*.json ./
+
+RUN npm install
 
 COPY . .
 
 EXPOSE 5050
 
-CMD ["node", "/testapp/server.js"]
+CMD ["node", "server.js"]
