@@ -4,29 +4,239 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="./style.css" type="text/css" />
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <title>Home Page</title>
 </head>
 <body>
     <h1>Hi student, Welcome to XYZ University!</h1>
     <p>You can sign up to the platform to access all important notes & lectures.</p>
 
-    <form action="/addUser" method="POST" target="_blank" id="signupForm">
+    <form action="/addUser" method="POST" id="signupForm" novalidate>
         <div class="field">
             <label for="email">Email: </label>
-            <input type="text" placeholder="jane@email.com" name="email">
+            <input type="email" placeholder="jane@email.com" name="email" id="email" required>
         </div>
         <div class="field">    
         <label for="username">Username: </label>
-            <input type="text" placeholder="Jane Doe" name="username">
+            <input type="text" placeholder="Jane Doe" name="username" id="username">
         </div>
         <div class="field">
             <label for="password">Password: </label>
-            <input type="password" placeholder="password" name="password">
+            <input type="password" placeholder="password" name="password" id="password" required>
         </div>
         
-        <button id="formBtn">Create Account</button>
+        <button id="formBtn" type="submit">Create Account</button>
+        <button id="cancelEditBtn" type="button" hidden>Cancel</button>
         
     </form>
+
+    <section class="users-section" aria-labelledby="usersHeading">
+        <h2 id="usersHeading">Accounts</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Email</th>
+                    <th scope="col">Username</th>
+                    <th scope="col">Password</th>
+                    <th scope="col">Action</th>
+                </tr>
+            </thead>
+            <tbody id="usersTableBody"></tbody>
+        </table>
+    </section>
+
+    <script>
+        const form = document.getElementById("signupForm");
+        const formButton = document.getElementById("formBtn");
+        const cancelEditButton = document.getElementById("cancelEditBtn");
+        const tableBody = document.getElementById("usersTableBody");
+        let editingUserId = null;
+        let users = [];
+
+        async function request(url, options) {
+            const response = await fetch(url, options);
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.error || "The request failed");
+            }
+            return result;
+        }
+
+        function addCell(row, value) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.appendChild(cell);
+            return cell;
+        }
+
+        function renderUsers() {
+            tableBody.replaceChildren();
+            for (const user of users) {
+                const row = document.createElement("tr");
+                addCell(row, user.email || "");
+                addCell(row, user.username || "");
+                addCell(row, "********");
+
+                const actions = addCell(row, "");
+                const editButton = document.createElement("button");
+                editButton.type = "button";
+                editButton.textContent = "Edit";
+                editButton.addEventListener("click", () => editUser(user));
+                actions.appendChild(editButton);
+
+                const deleteButton = document.createElement("button");
+                deleteButton.type = "button";
+                deleteButton.textContent = "Delete";
+                deleteButton.addEventListener("click", () => deleteUser(user._id));
+                actions.appendChild(deleteButton);
+                tableBody.appendChild(row);
+            }
+        }
+
+        async function loadUsers() {
+            try {
+                users = await request("/getUsers");
+                renderUsers();
+            } catch (error) {
+                await Swal.fire({
+                    icon: "error",
+                    title: "Unable to load accounts",
+                    text: error.message
+                });
+            }
+        }
+
+        function editUser(user) {
+            editingUserId = user._id;
+            form.elements.email.value = user.email || "";
+            form.elements.username.value = user.username || "";
+            form.elements.password.value = "";
+            form.elements.password.required = false;
+            formButton.textContent = "Update Account";
+            cancelEditButton.hidden = false;
+            Swal.fire({
+                icon: "info",
+                title: "Editing account",
+                text: "Leave password blank to keep the current password."
+            });
+        }
+
+        function resetForm() {
+            form.reset();
+            editingUserId = null;
+            form.elements.password.required = true;
+            formButton.textContent = "Create Account";
+            cancelEditButton.hidden = true;
+        }
+
+        async function deleteUser(id) {
+            const confirmation = await Swal.fire({
+                icon: "warning",
+                title: "Delete this account?",
+                text: "This action cannot be undone.",
+                showCancelButton: true,
+                confirmButtonText: "Delete",
+                confirmButtonColor: "#d33",
+                cancelButtonText: "Cancel"
+            });
+            if (!confirmation.isConfirmed) {
+                return;
+            }
+
+            Swal.fire({
+                title: "Deleting account...",
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                didOpen: () => Swal.showLoading()
+            });
+            try {
+                await request(`/users/${encodeURIComponent(id)}`, { method: "DELETE" });
+                Swal.close();
+                await loadUsers();
+                await Swal.fire({
+                    icon: "success",
+                    title: "Account deleted"
+                });
+            } catch (error) {
+                await Swal.fire({
+                    icon: "error",
+                    title: "Unable to delete account",
+                    text: error.message
+                });
+            }
+        }
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const email = form.elements.email.value.trim();
+            const password = form.elements.password.value;
+            if (!email) {
+                await Swal.fire({
+                    icon: "warning",
+                    title: "Email is required"
+                });
+                form.elements.email.focus();
+                return;
+            }
+            if (!form.elements.email.checkValidity()) {
+                await Swal.fire({
+                    icon: "warning",
+                    title: "Invalid email",
+                    text: "Enter a valid email address."
+                });
+                form.elements.email.focus();
+                return;
+            }
+
+            const values = Object.fromEntries(new FormData(form));
+            const editing = editingUserId !== null;
+            values.email = email;
+            if (!editing && !password) {
+                await Swal.fire({
+                    icon: "warning",
+                    title: "Password is required"
+                });
+                form.elements.password.focus();
+                return;
+            }
+            if (editing && !password) {
+                delete values.password;
+            }
+
+            Swal.fire({
+                title: editing ? "Updating account..." : "Saving account...",
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                didOpen: () => Swal.showLoading()
+            });
+            try {
+                await request(
+                    editing ? `/users/${encodeURIComponent(editingUserId)}` : form.action,
+                    {
+                        method: editing ? "PUT" : "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(values)
+                    }
+                );
+                resetForm();
+                Swal.close();
+                await Swal.fire({
+                    icon: "success",
+                    title: editing ? "Account updated" : "Account saved"
+                });
+                await loadUsers();
+            } catch (error) {
+                await Swal.fire({
+                    icon: "error",
+                    title: editing ? "Unable to update account" : "Unable to save account",
+                    text: error.message
+                });
+            }
+        });
+
+        cancelEditButton.addEventListener("click", resetForm);
+        loadUsers();
+    </script>
 </body>
 
 </html>
