@@ -3,7 +3,7 @@ const app = express();
 const path = require("path");
 const MongoClient = require("mongodb").MongoClient;
 
-const PORT = 5050;
+const PORT = process.env.PORT || 5050;
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, "public")));
 
